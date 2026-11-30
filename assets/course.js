@@ -491,7 +491,17 @@ document.addEventListener("click", async e => {
       meaning.replaceChildren(list);
     } else {
       name.textContent=link.textContent;
-      const def=document.getElementById(link.hash.slice(1));
+      const rawHref = link.getAttribute("href") || "";
+      const rawId = rawHref.startsWith("#") ? rawHref.slice(1) : (link.hash ? link.hash.slice(1) : "");
+      let targetId = rawId;
+      try { targetId = decodeURIComponent(rawId); } catch {}
+      let def = targetId ? document.getElementById(targetId) : null;
+      if (!def) {
+        const label = link.textContent.trim().toLowerCase();
+        def = Array.from(document.querySelectorAll(".definitions dt, dl dt")).find(
+          dt => dt.textContent.trim().toLowerCase() === label
+        );
+      }
       if (!def || !def.nextElementSibling) { hide(); return; }
       meaning.textContent=def.nextElementSibling.textContent;
     }
