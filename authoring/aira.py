@@ -30,7 +30,7 @@ def reading_companion(page, prefix, cards):
             raise ValueError(f"Incomplete reading card: {key}")
 
     def url(name):
-        revision = sha256((ASSETS / name).read_bytes()).hexdigest()[:12]
+        revision = sha256((ASSETS / name).read_bytes()).hexdigest()[:12] if (ASSETS / name).exists() else "0"
         return escape(prefix + "assets/aira/" + name + "?v=" + revision, quote=True)
 
     payload = json.dumps(cards, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")

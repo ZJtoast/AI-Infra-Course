@@ -30,6 +30,7 @@ from symbols import prepare_symbol_notes
 from listings import language_of
 from PIL import Image
 from source_highlight import css as syntax_css, language_label, styled_lines
+from aira import reading_companion
 
 
 def markup(node):
@@ -163,9 +164,17 @@ def contents(ch, prefix):
                 f = image_path(u)
                 e.set(k, prefix + u + "?v=" + digest(f))
                 if e.tag == "img":
-                    with Image.open(BytesIO(image_bytes(f))) as im:
-                        e.set("width", str(im.width))
-                        e.set("height", str(im.height))
+                    if u.endswith(".svg"):
+                        svg_head = image_bytes(f).decode("utf8", errors="ignore")[:400]
+                        mw = re.search(r'width="(\d+)"', svg_head)
+                        mh = re.search(r'height="(\d+)"', svg_head)
+                        if mw and mh:
+                            e.set("width", mw.group(1))
+                            e.set("height", mh.group(1))
+                    else:
+                        with Image.open(BytesIO(image_bytes(f))) as im:
+                            e.set("width", str(im.width))
+                            e.set("height", str(im.height))
             elif u.startswith("examples/"):
                 e.set(k, prefix + u)
     for q in copy.xpath(".//exercise"):
@@ -250,6 +259,9 @@ def reader(title, eyebrow, lead_html, download, aside, body, prefix):
 
 def build(chapters, out):
     files = {}
+    cards = json.loads((HERE / "aira-cards.json").read_text("utf8"))
+    page_cards = {}
+    handbook_cards = {}
     accelerator_links = (HERE / "accelerator-links.html").read_text("utf8").strip()
     book = []
     index = []
@@ -261,6 +273,12 @@ def build(chapters, out):
         prepare_line_refs(ch)
         prepare_symbol_notes(ch)
         slug = ch.get("slug")
+        stops = [s.get("id") for topic in topics(ch) for s in reading_stops(topic)]
+        chapter_cards = {key: cards[key] for key in stops if key in cards}
+        page_cards[chapter_url(ch)] = {"main": chapter_cards[stops[0]], **chapter_cards} if i else chapter_cards
+        if i:
+            handbook_cards["ch-" + slug[:2]] = chapter_cards[stops[0]]
+            handbook_cards.update(chapter_cards)
         title = ch.get("title")
         lead = ch.find("lead")
         lead_html = escape(lead.text or "") + "".join(
@@ -387,8 +405,14 @@ def build(chapters, out):
     for name, data in GENERATED.items():
         write(out / "assets/figures" / name, data)
     appearance = (HERE / "appearance.html").read_text("utf8").strip()
+    page_cards["handbook.html"] = handbook_cards
+    page_cards["index.html"] = {
+        f"module-{i}": cards[f"module-{i}"] for i in range(1, len(groups) + 1)
+    }
     for name, page in files.items():
         page = page.replace("{{APPEARANCE}}", appearance)
+        if name in page_cards:
+            page = reading_companion(page, "../" if name.startswith("lessons/") else "", page_cards[name])
         if name in ("roadmap.html", "handbook.html"):
             page = page.replace(f'<a href="{name}">', f'<a aria-current="page" href="{name}">', 1)
         for asset in ("course.css", "course.js", "appearance.js", "index-data.js"):
